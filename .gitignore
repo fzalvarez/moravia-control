@@ -1,0 +1,29 @@
+# Binarios
+/bin/
+*.exe
+*.test
+
+# Cobertura y perfiles
+*.out
+*.prof
+
+# Configuración local
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+
+# Editores
+.idea/
+.vscode/
+
+# Configuración local de Claude Code. Su memoria y las conversaciones viven
+# fuera del repo, en ~/.claude.
+.claude/
+CLAUDE.local.md
+
+# Entornos de Postman: guardan claves y contraseñas. La colección sí se versiona.
+*.postman_environment.json
