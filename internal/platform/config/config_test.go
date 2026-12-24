@@ -79,7 +79,8 @@ func TestDevelopmentDefaults(t *testing.T) {
 			LockoutDuration: 15 * time.Minute,
 			LoginRateLimit:  server.Limit{Requests: 30, Period: time.Minute},
 		},
-		Admin: InitialAdministrator{Username: "admin", FirstName: "Administrador", LastName: "General"},
+		Admin:   InitialAdministrator{Username: "admin", FirstName: "Administrador", LastName: "General"},
+		Moravia: defaultMoravia,
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("config =\n%+v\nwant\n%+v", cfg, want)
@@ -366,5 +367,37 @@ func TestLoadWithMalformedEnvFile(t *testing.T) {
 	writeEnvFile(t, "THIS IS NOT A VARIABLE\n")
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), ".env") {
 		t.Errorf("a malformed .env must be reported, got %v", err)
+	}
+}
+
+var defaultMoravia = MoraviaConfig{
+	BackendHost: "control-api.odyssoft.com", DomainBase: "odyssoft.com", VercelCNAME: "cname.vercel-dns.com",
+	AdminProject: "moravia-frontend", PortalProject: "moravia-portal",
+}
+
+func TestMoravia(t *testing.T) {
+	env := minimalEnv("production")
+	env["MORAVIA_BACKEND_URL"] = "http://moravia-backend:8000"
+	if _, err := load(envFrom(env)); err == nil || !strings.Contains(err.Error(), "MORAVIA_CONTROL_TOKEN") {
+		t.Fatalf("without token: err = %v, want MORAVIA_CONTROL_TOKEN required", err)
+	}
+	env["MORAVIA_CONTROL_TOKEN"] = "corto"
+	if _, err := load(envFrom(env)); err == nil || !strings.Contains(err.Error(), "MORAVIA_CONTROL_TOKEN") {
+		t.Fatalf("short token: err = %v, want MORAVIA_CONTROL_TOKEN min", err)
+	}
+	env["MORAVIA_CONTROL_TOKEN"] = strings.Repeat("t", 40)
+	env["MORAVIA_DOMAIN_BASE"] = "example.com"
+	env["MORAVIA_SERVER_IP"] = "34.26.214.120"
+	cfg, err := load(envFrom(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := MoraviaConfig{
+		BackendURL: "http://moravia-backend:8000", BackendHost: "control-api.example.com", Token: strings.Repeat("t", 40),
+		DomainBase: "example.com", ServerIP: "34.26.214.120", VercelCNAME: "cname.vercel-dns.com",
+		AdminProject: "moravia-frontend", PortalProject: "moravia-portal",
+	}
+	if cfg.Moravia != want {
+		t.Errorf("moravia = %+v, want %+v", cfg.Moravia, want)
 	}
 }

@@ -46,6 +46,8 @@ type Config struct {
 	Auth           security.Config
 	// Admin es el administrador que se crea al arrancar si no hay usuarios.
 	Admin InitialAdministrator
+	// Moravia es la conexión con moravia-backend (spec 019).
+	Moravia MoraviaConfig
 }
 
 // Load lee las variables de entorno y, si existe, el archivo .env del
@@ -108,7 +110,8 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 			// token no debe viajar sin cifrar.
 			SecureCookies: !isDev,
 		},
-		Admin: r.initialAdministrator(),
+		Admin:   r.initialAdministrator(),
+		Moravia: r.moravia(),
 	}
 
 	dbCfg := &cfg.Database
@@ -146,7 +149,10 @@ func (c Config) MarshalLogObject(enc zapcore.ObjectEncoder) error {
 	if err := enc.AddObject("auth", c.Auth); err != nil {
 		return err
 	}
-	return enc.AddObject("initial_admin", c.Admin)
+	if err := enc.AddObject("initial_admin", c.Admin); err != nil {
+		return err
+	}
+	return enc.AddObject("moravia", c.Moravia)
 }
 
 func choose[T any](cond bool, ifTrue, ifFalse T) T {

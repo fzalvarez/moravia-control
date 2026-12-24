@@ -24,6 +24,7 @@ type Dependencies struct {
 	DB           *gorm.DB
 	Transactions *database.Transactions
 	Auth         security.Config
+	Moravia      config.MoraviaConfig
 }
 
 // Run arma la aplicación y la mantiene corriendo hasta que ctx se cancele.
@@ -78,6 +79,7 @@ func run(ctx context.Context, errOut io.Writer) int {
 		DB:           db,
 		Transactions: database.NewTransactions(db),
 		Auth:         cfg.Auth,
+		Moravia:      cfg.Moravia,
 	})
 
 	// El primer administrador, antes de atender peticiones.

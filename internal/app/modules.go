@@ -4,6 +4,9 @@ import (
 	"context"
 	"slices"
 
+	"moravia-control/internal/modules/condominium"
+	"moravia-control/internal/modules/condominium/adapters/moravia"
+	condominiumdomain "moravia-control/internal/modules/condominium/domain"
 	"moravia-control/internal/modules/customer"
 	"moravia-control/internal/modules/identity"
 	"moravia-control/internal/platform/security"
@@ -25,6 +28,17 @@ import (
 // Devuelve lo que app usa de los módulos ya armados.
 func registerModules(srv *server.Server, deps Dependencies) modules {
 	customers := customer.New(deps.DB, deps.Transactions)
+	m := deps.Moravia
+	condominiums := condominium.New(condominium.Dependencies{
+		DB: deps.DB, Transactions: deps.Transactions, Customers: customers.Queries(),
+		Config: condominium.Config{
+			Moravia: moravia.Config{BaseURL: m.BackendURL, Host: m.BackendHost, Token: m.Token},
+			Setup: condominiumdomain.Setup{
+				DomainBase: m.DomainBase, ServerIP: m.ServerIP, VercelCNAME: m.VercelCNAME,
+				AdminProject: m.AdminProject, PortalProject: m.PortalProject,
+			},
+		},
+	})
 
 	tokens := security.NewTokens(deps.Auth)
 	identities := identity.New(identity.Dependencies{
@@ -32,12 +46,13 @@ func registerModules(srv *server.Server, deps Dependencies) modules {
 		Transactions: deps.Transactions,
 		Tokens:       tokens,
 		Auth:         deps.Auth,
-		Catalog:      slices.Concat(identity.Permissions, customer.Permissions),
+		Catalog:      slices.Concat(identity.Permissions, customer.Permissions, condominium.Permissions),
 	})
 
 	r := srv.Routes(security.Authenticate(tokens, identities.Principals()))
 	identities.Register(r)
 	customers.Register(r)
+	condominiums.Register(r)
 
 	return modules{identity: identities, tasks: []func(context.Context){identities.CleanupSessions}}
 }
