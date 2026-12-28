@@ -16,14 +16,13 @@ los comentarios, la documentación y los mensajes para el usuario, en español.
 
 ## Estado
 
-Base inicial: plataforma, personal interno (`identity`) y clientes
-(`customer`). Lo demás depende de decisiones abiertas:
+Hecho: plataforma, personal interno (`identity`), clientes (`customer`) y
+condominios (`condominium`, spec 019 de moravia-backend). Pendiente:
 
 | Pendiente | Depende de |
 |---|---|
-| Planes (Free, Pro y Max: precio por unidad, funciones) | Especificación de planes |
-| Condominios (instancias), contratos y renovaciones | Modelo de despliegue (D-065) |
-| Órdenes al condominio: alta, primer administrador, suspensión y reactivación | Modelo de despliegue y la API interna de moravia-backend |
+| Planes (precio por unidad, funciones de cada plan) | Especificación de planes; hoy el condominio solo guarda Free, Pro o Max |
+| Contratos y renovaciones | Especificación de contratos |
 | Clientes sin RUC (p. ej. una junta de propietarios sin RUC) | Decisión de producto; hoy el cliente exige RUC |
 
 Decisiones confirmadas (registradas en `moravia-backend/docs/DECISIONS.md`):
@@ -33,8 +32,14 @@ Decisiones confirmadas (registradas en `moravia-backend/docs/DECISIONS.md`):
   se puede reservar ni hacer ninguna otra acción.
 - El plan Free no vence. Los contratos con vencimiento son de los planes pagos.
 - Se cobra por la cantidad de unidades fijada en el contrato al inicio.
-- Las altas de infraestructura empiezan semiautomáticas: moravia-control prepara
-  la configuración y una persona ejecuta el despliegue.
+- El alta de un condominio es automática (D-140): moravia-control pide a
+  moravia-backend que cree su base, lo registre, lo migre y cree su primer
+  administrador. Un cliente puede tener varios condominios (D-141).
+- Cada condominio tiene direcciones fijas (D-142): `<slug>.odyssoft.com`
+  (administración), `<slug>-portal.odyssoft.com` (portal) y
+  `<slug>-api.odyssoft.com` (API). Una persona crea los dominios en Vercel y
+  Cloudflare con los pasos que muestra la consola y los comprueba con
+  «Verificar».
 
 ## Stack
 
@@ -104,6 +109,15 @@ POST  /users/{user_id}/password-reset                    users.manage
 
 GET   /customers, /customers/{customer_id}[/history]     customers.view
 POST  /customers, PATCH /customers/{customer_id}[/status]   customers.manage
+
+GET   /condominiums[?customer_id], /condominiums/{id}     condominiums.view
+GET   /condominiums/{id}/history, /state-history         condominiums.view
+GET   /condominiums/setup                                condominiums.view
+POST  /condominiums, /condominiums/link                  condominiums.manage
+PATCH /condominiums/{id}                    (plan)       condominiums.manage
+POST  /condominiums/{id}/suspend, /reactivate (motivo)   condominiums.manage
+POST  /condominiums/{id}/admin-access                    condominiums.manage
+POST  /condominiums/{id}/verify                          condominiums.view
 ```
 
 Cada `/history` responde una página de lo más nuevo a lo más viejo, con la
@@ -136,6 +150,24 @@ misma forma en todos los módulos:
 - El cliente es quien firma y paga: RUC (con su dígito verificador; no se
   repite), razón social, nombre comercial, contacto comercial y notas. Solo del
   Perú.
+
+## Condominios
+
+- `POST /condominiums` valida, llama a la API interna de moravia-backend
+  (`POST /interno/v1/condominios`, hasta 2 minutos) y guarda el vínculo con el
+  cliente. Responde una sola vez el código de activación del administrador;
+  el código no se guarda ni se audita.
+- La lista combina lo guardado aquí con el estado real en Moravia (activo o
+  suspendido, departamentos). Un condominio de Moravia sin cliente aparece «sin
+  vincular» y se vincula con `POST /condominiums/link`.
+- Suspender y reactivar piden motivo y quedan en el historial de Moravia.
+- `verify` comprueba que la administración y el portal respondan con su página
+  (`<meta name="moravia-app">`) y que la API conteste `/api/v1/instancia` con el
+  mismo slug.
+- Variables: `MORAVIA_BACKEND_URL` (en la VM `http://moravia-backend:8000`, por
+  la red de Docker y sin pasar por Caddy), `MORAVIA_CONTROL_TOKEN` (el mismo de
+  moravia-backend, 32 caracteres o más), `MORAVIA_DOMAIN_BASE`,
+  `MORAVIA_SERVER_IP` y `MORAVIA_VERCEL_*` para los pasos que muestra la consola.
 
 ## Configuración
 
@@ -177,3 +209,18 @@ HTTPS), `DB_MIGRATE_ON_START=false` con `./migrate up` al desplegar,
 `AUTH_TOKEN_SECRET` propio. Después del primer ingreso se quita `ADMIN_PASSWORD`
 del entorno. moravia-control solo debe ser accesible por VPN o desde una lista
 de IPs: podrá suspender a cualquier condominio.
+
+En la VM (2026-12-28): API en `https://moraviacontrol-api.odyssoft.com` (Caddy,
+contenedor `moravia-control` en `odyssoft-net`) y consola en
+`https://moravia-control.odyssoft.com` (Vercel). La consola debe estar en un
+subdominio de `odyssoft.com`: la cookie `SameSite=Strict` no viaja desde
+`*.vercel.app`. `SERVER_CORS_ORIGINS` incluye las dos direcciones de la consola.
+
+```bash
+cd ~/apps/moravia-control && git pull origin master
+docker build -t moravia-control:latest .
+docker run --rm --network odyssoft-net --env-file .env moravia-control:latest ./migrate up
+docker rm -f moravia-control
+docker run -d --name moravia-control --restart always --network odyssoft-net \
+  --env-file .env moravia-control:latest
+```
